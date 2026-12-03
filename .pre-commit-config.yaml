@@ -3,7 +3,7 @@
 # `auto_update` is a prek-specific key (https://github.com/j178/prek);
 # pre-commit ignores unknown top-level keys.
 update:
-  cooldown_days: 14
+  cooldown_days: 7
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -23,11 +23,10 @@ repos:
       - id: end-of-file-fixer
       - id: fix-byte-order-marker
       - id: trailing-whitespace
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v0.0.111
     hooks:
-      - id: mypy
-        exclude: ^examples/
+      - id: ty
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: "v0.17.5"
     hooks:
