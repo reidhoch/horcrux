@@ -23,7 +23,7 @@ except ImportError:  # pragma: no cover
         from importlib.metadata import PackageNotFoundError, version
 
         __version__ = version("horcrux")
-    except PackageNotFoundError:
+    except PackageNotFoundError:  # ty: ignore[possibly-unresolved-reference]
         __version__ = "unknown"
 
 MIN_PARTS: Final[int] = 2
@@ -269,9 +269,6 @@ def split(
     Returns:
         List of shares as bytearrays. Each share is [y_values..., x_coordinate].
 
-    Raises:
-        ValueError: If parameters are invalid or out of allowed ranges.
-
     Security Considerations:
         Random Number Generator (Critical):
             The RNG is critical for security. The default SystemRandom() uses
@@ -369,7 +366,7 @@ def split(
         coeff_start = idx * degree
         coeff_end = coeff_start + degree
         coeffs = all_random_coeffs[coeff_start:coeff_end]
-        poly: Polynomial = Polynomial._from_coefficients(val, coeffs)  # noqa: SLF001
+        poly: Polynomial = Polynomial._from_coefficients(val, coeffs)  # ruff: ignore[private-member-access]
 
         # Evaluate polynomial at each x-coordinate and store y-values
         for i in range(parts):

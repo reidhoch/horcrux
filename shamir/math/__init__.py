@@ -11,7 +11,11 @@ __all__: list[str] = ["add", "div", "inverse", "mul"]
 
 
 def add(a: int, b: int) -> int:
-    """Combine two numbers in GF(2^8)."""
+    """Combine two numbers in GF(2^8).
+
+    Returns:
+        The sum of ``a`` and ``b`` in GF(2^8).
+    """
     return a ^ b
 
 
@@ -69,7 +73,11 @@ def inverse(a: int) -> int:
 
 
 def mul(a: int, b: int) -> int:
-    """Constant-time multiplication using bit-masking."""
+    """Constant-time multiplication using bit-masking.
+
+    Returns:
+        The product of ``a`` and ``b`` in GF(2^8).
+    """
     result: int = 0
 
     # Process each bit of b from MSB to LSB

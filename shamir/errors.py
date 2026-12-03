@@ -19,5 +19,5 @@ class Error(StrEnum):
     PARTS_CANNOT_EXCEED_255 = "Parts cannot exceed 255"
     THRESHOLD_CANNOT_EXCEED_255 = "Threshold cannot exceed 255"
     THRESHOLD_MUST_BE_AT_LEAST_2 = "Threshold must be at least 2"
-    CANNOT_SPLIT_EMPTY_SECRET = "Cannot split an empty secret"  # noqa: S105
-    SECRET_EXCEEDS_MAX_SIZE = "Secret size exceeds maximum allowed size"  # noqa: S105
+    CANNOT_SPLIT_EMPTY_SECRET = "Cannot split an empty secret"  # ruff: ignore[hardcoded-password-string]
+    SECRET_EXCEEDS_MAX_SIZE = "Secret size exceeds maximum allowed size"  # ruff: ignore[hardcoded-password-string]

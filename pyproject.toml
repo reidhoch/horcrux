@@ -20,6 +20,7 @@ dev = [
   "scipy>=1.16.3 ; python_version < '3.15'",
   "tox>=4.26",
   "tox-uv>=1.30",
+  "ty>=0.0.111",
   "vulture>=2.14",
 ]
 examples = ["typer>=0.16,<0.30"]
@@ -78,20 +79,6 @@ source = "vcs"
 paths_to_mutate = ["shamir/"]
 pytest_add_cli_args_test_selection = ["-m", "not slow and not benchmark"]
 
-[tool.mypy]
-pretty = true
-python_version = "3.11"
-show_column_numbers = true
-show_error_codes = true
-strict = true
-
-[[tool.mypy.overrides]]
-disallow_untyped_defs = false
-module = "examples.*"
-
-[[tool.mypy.overrides]]
-ignore_errors = true
-module = "tests.*"
 
 [tool.pytest.ini_options]
 addopts = ["--strict-markers", "--strict-config", "-ra"]
@@ -109,7 +96,9 @@ line-length = 88
 target-version = "py311"
 
 [tool.ruff.lint]
-ignore = ["COM812"]
+extend-select = ["ANN", "PYI", "PGH003"]
+ignore = ["COM812", "RUF067"]
+preview = true
 select = ["ALL"]
 
 [tool.ruff.lint.isort]
@@ -122,5 +111,28 @@ known-first-party = ["shamir"]
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ty.analysis]
+strict-equality-semantics = true
+strict-generic-narrowing = true
+
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.project-manager]
+project = "uv"
+
+[tool.ty.src]
+exclude = ["examples/**", "tests/**"]
+
+[tool.ty.rules]
+blanket-ignore-comment = "error"
+dynamic-function-decorator-return = "error"
+missing-type-argument = "error"
+possibly-unresolved-reference = "warn"
+unsound-assignment = "error"
+unsound-return = "error"
+unsound-yield = "error"
+unsupported-dynamic-base = "warn"
+
 [tool.uv]
-exclude-newer = "14 days"
+exclude-newer = "7 days"
