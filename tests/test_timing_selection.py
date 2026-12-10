@@ -76,3 +76,15 @@ def test_readme_explicit_filters_keep_timing_opt_in() -> None:
     assert 'uv run pytest -m "not benchmark and not timing"' in readme
     assert 'uv run pytest -m "slow and not timing" -v' in readme
     assert "uv run pytest -m timing -v" in readme
+
+
+def test_remaining_explicit_pytest_selectors_exclude_timing() -> None:
+    marker = "not slow and not benchmark and not timing"
+    codecov = (ROOT / ".github/workflows/codecov.yml").read_text()
+    tox = (ROOT / "tox.ini").read_text()
+    pyproject = (ROOT / "pyproject.toml").read_text()
+    mutmut_filter = f'pytest_add_cli_args_test_selection = ["-m", "{marker}"]'
+
+    assert f'-m "{marker}"' in codecov
+    assert f'-m "{marker}"' in tox
+    assert mutmut_filter in pyproject

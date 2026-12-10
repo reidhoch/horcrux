@@ -72,7 +72,7 @@ python-source = "."
 
 [tool.mutmut]
 paths_to_mutate = ["shamir/"]
-pytest_add_cli_args_test_selection = ["-m", "not slow and not benchmark"]
+pytest_add_cli_args_test_selection = ["-m", "not slow and not benchmark and not timing"]
 
 
 [tool.pytest.ini_options]
