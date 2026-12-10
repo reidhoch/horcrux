@@ -1,54 +1,13 @@
-"""Enhanced constant-time operation tests with statistical rigor.
+"""Statistical timing diagnostics and timing-methodology documentation.
 
-These tests use statistical hypothesis testing (Kruskal-Wallis H-test) to verify
-that timing distributions are independent of operand values. This provides stronger
-evidence of constant-time properties than simple variance checks.
+`TestEnhancedConstantTimeTiming` contains opt-in, noisy timing diagnostics.
+Results depend on Python, hardware, scheduling, and system load. Passing results
+do not prove constant-time behavior or a portable security guarantee. Run that
+suite with ``uv run pytest -m timing``.
 
-Requirements:
-    - scipy (for statistical tests)
-    - numpy (dependency of scipy)
-
-IMPORTANT: Python Constant-Time Limitations
--------------------------------------------
-Python's CPython runtime makes true constant-time operations impossible:
-
-1. **Baseline variability**: Basic operations have ~35-37% coefficient of variation (CV)
-2. **Garbage collection**: Causes unpredictable timing spikes (can reach 400%+ CV)
-3. **Dynamic typing**: Memory allocation and type checking add variable overhead
-4. **OS scheduling**: Introduces timing jitter beyond application control
-
-This library implements constant-time patterns (bit-masking, no branching on secrets)
-to minimize timing leaks. However, measurable timing variations (10-15%) remain due
-to CPython's inherent characteristics.
-
-Test Threshold Rationale
-------------------------
-The thresholds in these tests are calibrated for Python's runtime characteristics:
-
-- **Kruskal-Wallis p-value > 0.001**: Detects major distribution differences while
-  accounting for Python's variability. With 10,000 samples, even 5-10% timing
-  differences cause p ≈ 0, so we use 99.9% confidence threshold.
-
-- **CV threshold < 0.7 (70%)**: Python's baseline operations have ~35% CV. We allow
-  70% to catch operations with excessive variance while accounting for GC pauses.
-  Investigation shows typical CV ranges 0.3-0.67 for GF(256) operations.
-
-- **CV range < 0.7 (70%)**: For combine() tests, allows trial-to-trial GC variation
-  while still detecting secret-dependent timing patterns. Python GC can cause large
-  CV spikes (up to 400%+) in rare cases.
-
-- **Median timing ratio < 1.2x**: Practical exploitation threshold. Timing differences
-  < 20% are considered below practical attack thresholds for most threat models.
-  We use median (not mean) to be robust to outliers.
-
-Security Considerations
------------------------
-These timing variations are **below practical exploitation thresholds** (1.2x) for
-most threat models. Applications requiring stronger constant-time guarantees should
-use compiled languages with explicit constant-time libraries (e.g., libsodium, BearSSL).
-
-Note: These tests are marked as slow and may occasionally fail due to extreme
-system noise. They require scipy to be installed.
+`TestStatisticalTimingAnalysis` contains non-gating documentation checks and
+remains in the default suite. The enhanced statistical tests require SciPy and
+skip when it is unavailable.
 """
 
 import statistics
@@ -73,8 +32,9 @@ pytestmark = pytest.mark.skipif(not SCIPY_AVAILABLE, reason="scipy not installed
 
 
 @pytest.mark.slow
+@pytest.mark.timing
 class TestEnhancedConstantTimeTiming:
-    """Enhanced constant-time tests using statistical hypothesis testing."""
+    """Opt-in statistical timing diagnostics using hypothesis testing."""
 
     def test_mul_hamming_weight_independence_kruskal_wallis(self) -> None:
         """Test mul() timing is independent of Hamming weight using Kruskal-Wallis.

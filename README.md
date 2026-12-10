@@ -5,7 +5,7 @@
 
 # Horcrux
 
-> A Python implementation of Shamir's Secret Sharing based on HashiCorp Vault's approach.
+> A Python package with a Rust core for Shamir's Secret Sharing, based on HashiCorp Vault's approach.
 
 **Horcrux** lets you split secrets into multiple shares where any threshold number can reconstruct the original secret, but fewer shares reveal nothing. Think of it as splitting a key to a vault into pieces—you need enough pieces to open it, but each piece alone is useless.
 
@@ -23,14 +23,13 @@
 
 ## Features
 
-- ✅ **Zero runtime dependencies** - Minimal attack surface
+- ✅ **No third-party Python runtime dependencies** - The package uses a compiled Rust extension
 - ✅ **Information-theoretic security** - Shares below threshold reveal nothing
-- ✅ **Constant-time operations** - Resistant to timing attacks
-- ✅ **DoS protection** - MAX_SECRET_SIZE limit prevents memory exhaustion attacks
-- ✅ **100% test coverage** - Extensively tested with property-based tests
+- ✅ **Rust-backed operations** - Split and combine hot loops run in native code
+- ✅ **Input size bound** - MAX_SECRET_SIZE limits secrets to 100MiB
+- ✅ **Parity-tested** - Native results are checked against the Python reference
 - ✅ **Type-safe** - Full type hints with strict mypy checking, PEP 561 compliant
-- ✅ **Performance optimized** - 15-20% faster with reduced memory footprint
-- ✅ **Python 3.11+** - Modern Python with latest type system features
+- ✅ **CPython 3.11+** - Stable-ABI wheels for supported platforms
 - ✅ **Battle-tested** - Based on HashiCorp Vault's proven implementation
 - ✅ **Security monitoring** - Automated SAST, dependency scanning, secrets detection
 
@@ -39,6 +38,11 @@
 ```bash
 pip install horcrux
 ```
+
+Prebuilt wheels are published for CPython 3.11+ on Linux x86_64/aarch64,
+macOS x86_64/arm64, and Windows x64. Source installs require Rust 1.85 or
+newer. The package requires its native extension and has no pure-Python runtime
+fallback.
 
 Or with [uv](https://docs.astral.sh/uv/):
 
@@ -143,14 +147,14 @@ Split a secret into cryptographic shares.
 
 **Parameters:**
 
-- `secret` (`bytes`): The secret data to split (max 100MB)
+- `secret` (`bytes`): The secret data to split (max 100MiB)
 - `parts` (`int`): Total number of shares to create (2-255)
 - `threshold` (`int`): Minimum shares needed to reconstruct (2-255)
 - `rng` (`Random`, optional): Random number generator. Defaults to `SystemRandom()` (cryptographically secure)
 
 **Returns:** `Shares` (alias for `list[bytearray]`) - The generated shares
 
-**Raises:** `ValueError` - If parameters are invalid (empty secret, secret > 100MB, parts < threshold, values > 255, etc.)
+**Raises:** `ValueError` - If parameters are invalid (empty secret, secret > 100MiB, parts < threshold, values > 255, etc.)
 
 **Example:**
 
@@ -207,34 +211,26 @@ the last byte.
 
 ### Information-Theoretic Security
 
-**Below threshold shares reveal nothing**: This isn't just "hard to break" cryptography. With K-1 shares, for ANY possible secret value, there exists a valid Kth share that would reconstruct to that secret. This means K-1 shares provide zero information about which secret is the real one.
+**Below-threshold shares reveal nothing**: This is an information-theoretic guarantee, not a claim about computational difficulty. With K-1 shares, for any possible secret value, there exists a valid Kth share that would reconstruct to that secret. The K-1 shares provide zero information about which secret is real.
 
 ### Security Guarantees
 
-- ✅ **Constant-time operations**: GF(256) operations use constant-time implementations to mitigate timing attacks (with documented CPython limitations)
-- ✅ **No secret branching**: Code paths don't branch based on secret values
-- ✅ **Cryptographic RNG**: Defaults to `SystemRandom()` which uses OS entropy (comprehensive warnings in docstrings)
-- ✅ **DoS protection**: MAX_SECRET_SIZE (100MB) limit prevents memory exhaustion attacks
-- ✅ **No dependencies**: Zero runtime dependencies means minimal supply chain risk
-- ✅ **Tested security**: Property-based tests and statistical timing tests verify security invariants
-- ✅ **Security documentation**: Comprehensive security considerations in API docstrings (RNG, memory, Python limitations, HSM integration)
-- ✅ **Automated scanning**: CI/CD includes Semgrep, Bandit, pip-audit, and GitLeaks
+- ✅ **Information-theoretic threshold property**: Fewer than the threshold number of valid shares reveal no information about the secret, assuming independent, unpredictable coefficients.
+- ✅ **Cryptographic RNG by default**: `split()` defaults to `SystemRandom()`, which uses operating-system randomness.
+- ✅ **Input size bound**: `MAX_SECRET_SIZE` is 100MiB. Memory use also scales with the number of shares and threshold, so callers must budget for their selected parameters.
+- ✅ **No local `unsafe` blocks**: The Rust source in this repository uses safe Rust APIs. This does not cover unsafe code in dependencies or protect Python-managed buffers.
 
-**Python Constant-Time Limitations:**
+**Timing and memory limitations:**
 
-This library implements constant-time algorithms for GF(256) operations to mitigate timing side-channels. However, CPython has inherent limitations:
+Horcrux makes no constant-time guarantee. We have not formally verified the Rust
+implementation or audited generated machine code across compilers and processors.
+Execution time can depend on the compiler, processor, runtime, and system load.
+The marked statistical timing tests are opt-in diagnostics; passing results do not
+prove constant-time behavior.
 
-1. **Integer caching**: CPython caches integers in range [-5, 256], causing different memory access patterns for cached vs. non-cached values
-2. **Interpreter overhead**: The GIL, reference counting, and bytecode interpretation add timing noise
-3. **Memory allocator**: Python's memory manager behavior is not constant-time
-
-For applications requiring defense against sophisticated timing attacks (nation-state adversaries, side-channel experts):
-- Use native extension module (Rust/C with formal verification)
-- Deploy in secure enclaves (Intel SGX, ARM TrustZone)
-- Integrate with HSM for critical operations
-- Consider vetted libraries like libsodium via ctypes
-
-This implementation provides best-effort constant-time operations suitable for most applications, but cannot guarantee protection against all side-channel attacks in pure Python.
+Horcrux also makes no zeroization guarantee. Python and Rust may retain copies of
+secret material after an operation. Clear returned bytearrays after use where
+practical, and avoid treating that as a guarantee that every copy was erased.
 
 ### Threat Model
 
@@ -242,14 +238,14 @@ This implementation provides best-effort constant-time operations suitable for m
 
 - Compromise of up to (threshold-1) share locations
 - Loss of up to (parts-threshold) shares
-- Timing attacks on reconstruction
 - Partial information leakage from shares
-- Memory exhaustion DoS attacks (100MB secret size limit)
+- Requests to split secrets larger than the 100MiB input limit
 
 **Not Protected Against:**
 
 - Compromise of threshold or more shares
-- Side-channel attacks on the system running the code (OS-level)
+- Timing and other side-channel attacks on the system running the code
+- Disclosure of secret material from process memory or retained copies
 - Social engineering to gather shares
 - Compromised random number generator
 
@@ -264,21 +260,21 @@ This implementation provides best-effort constant-time operations suitable for m
 
 ## Performance
 
-- **Speed**: Splits/combines 1MB secrets in <30s on modern hardware
-- **Recent optimizations**: Performance improvement, memory reduction
-- **Scalability**: Supports up to 255 shares with any threshold, max 100MB secret size
-- **Complexity**: O(n×m×k) where n=secret length, m=number of shares, k=threshold
-- **Memory**: O(secret_size × parts) during split, O(secret_size × threshold) during combine
+- **Native core**: Polynomial evaluation and reconstruction run in Rust; validation and Python RNG calls remain in Python.
+- **Timing**: Performance depends on secret size, number of shares, threshold, and hardware. The benchmark suite covers split/combine operations.
+- **Scalability**: Supports up to 255 shares with any threshold, max 100MiB secret size
+- **Time complexity**: Split is O(n×m×k); combine is O(n×p + p²), where n is secret length, m is the number of shares created, k is the threshold, and p is the number of shares passed to `combine()`.
+- **Split memory**: O(n×m) output shares plus O(n×k) random coefficients.
+- **Combine memory**: Input shares remain caller-owned; the operation uses O(p) coordinate/basis storage, O(n) output, and a temporary copy of one input share.
 
 **Optimizations applied:**
 
-- Efficient loop allocation with direct indexing (avoiding list comprehension overhead)
-- `__slots__` on internal classes for reduced memory footprint
-- Type hints enabling Python optimizer improvements
+- Rust handles the per-byte polynomial evaluation and interpolation loops.
+- The Python wrapper generates random coefficients once to preserve the existing RNG call contract.
 
 Tested with:
 
-- Secrets up to 100MB (MAX_SECRET_SIZE limit)
+- Secrets up to 100MiB (MAX_SECRET_SIZE limit)
 - Up to 255 shares (maximum possible)
 - Various threshold configurations (2-of-3 through 128-of-255)
 
@@ -306,7 +302,7 @@ A: Similar concept but different implementation. Multi-sig requires blockchain s
 A: Yes. Licensed under MPL-2.0, which permits commercial use. See [LICENSE](LICENSE) for details.
 
 **Q: What's the maximum secret size?**
-A: 100MB (MAX_SECRET_SIZE). This limit prevents memory exhaustion DoS attacks. For most use cases (passwords, keys, seed phrases), this is more than sufficient.
+A: 100MiB (`MAX_SECRET_SIZE`). Total memory use also depends on the number of shares and the threshold. For most use cases (passwords, keys, seed phrases), this is more than sufficient.
 
 ## Development
 
@@ -318,6 +314,7 @@ git clone https://github.com/reidhoch/horcrux.git
 cd horcrux
 
 # Install dependencies
+rustup toolchain install stable
 uv sync
 
 # Install pre-commit hooks
@@ -328,7 +325,10 @@ uv run pre-commit install
 
 ```bash
 # Run full test suite
-uv run pytest
+uv run pytest -n auto
+
+# Run Rust unit tests
+cargo test --manifest-path rust/Cargo.toml
 
 # With coverage report
 uv run pytest --cov=shamir --cov-report=html
@@ -337,11 +337,13 @@ uv run pytest --cov=shamir --cov-report=html
 uv run pytest tests/test_shamir.py -v
 
 # Run with parallelization (skip slow tests)
-uv run pytest -n auto -m "not slow"
+uv run pytest -n auto -m "not slow and not timing"
 
-# Run slow tests (timing/statistical tests)
-uv run pytest tests/test_enhanced_timing.py -v
-uv run pytest -m slow -v
+# Run slow tests without statistical timing diagnostics
+uv run pytest -m "slow and not timing" -v
+
+# Run statistical timing diagnostics explicitly
+uv run pytest -m timing -v
 
 # Run property-based fuzz tests
 uv run pytest tests/test_fuzz_comprehensive.py -v
@@ -357,7 +359,7 @@ uv run pytest tests/benchmarks --codspeed
 uv run pytest -m benchmark --codspeed
 
 # Run regular tests without benchmarks
-uv run pytest -m "not benchmark"
+uv run pytest -m "not benchmark and not timing"
 ```
 
 Benchmarks track performance of core operations across different configurations:
@@ -378,6 +380,8 @@ uv run pre-commit run --all-files
 uv run ruff check shamir          # Linting
 uv run ruff format shamir         # Formatting
 uv run mypy shamir/               # Type checking
+cargo fmt --manifest-path rust/Cargo.toml -- --check
+cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 
 # Security scanning
 uv run bandit -r shamir/ -s B105  # Python security linting
@@ -406,11 +410,10 @@ All contributions must:
 
 | Feature | Horcrux | secretsharing | pyshamir |
 |---------|---------|--------------|----------|
-| Runtime Dependencies | 0 | 6+ | 2+ |
+| Python Runtime Dependencies | 0 | 6+ | 2+ |
 | Type Hints | Full (PEP 561) | Partial | None |
-| Test Coverage | 100% | ~60% | ~40% |
-| Constant-time Ops | ✅ | ❌ | ❌ |
-| Statistical Timing Tests | ✅ | ❌ | ❌ |
+| Test Suite | Python and Rust | Python | Python |
+| Native Rust Core | ✅ | ❌ | ❌ |
 | Property Tests | ✅ | ❌ | ❌ |
 | DoS Protection | ✅ | ❌ | ❌ |
 | Security Scanning | ✅ | ⚠️ | ❌ |
@@ -432,7 +435,7 @@ Recent changes:
   - Added explicit `version` parameter to `combine()` for 100% reliable version detection
   - Improved version detection with majority voting (false positive rate: 1/256 → 1/65536)
   - Enhanced security documentation with Python constant-time limitations
-  - New statistical timing tests using Kruskal-Wallis H-test for constant-time validation
+  - Added statistical timing tests using the Kruskal-Wallis H-test to evaluate timing variation
   - New comprehensive property-based fuzz tests with Hypothesis
   - 142 tests (9 new fuzz tests, 6 new enhanced timing tests)
 - **v1.2.0**: Security hardening and performance optimizations

@@ -9,19 +9,16 @@ from typing import Final
 
 __all__: list[str] = ["INVERSE_TABLE"]
 
-# Pre-computed multiplicative inverse lookup table for GF(256)
-# This is safe because inverse() only operates on PUBLIC x-coordinates
-# (x-coordinate differences in Lagrange interpolation), never on private y-values.
-# Cache timing side-channels are not a concern for public data.
+# Pre-computed multiplicative inverse lookup table for GF(256).
+# Lookup timing can depend on the input. Shamir interpolation uses this table
+# for public x-coordinate differences; other callers must assess their inputs.
 #
 # Each entry i contains the value j such that mul(i, j) = 1 in GF(256).
 # Generated using the irreducible polynomial 0x11B (x^8 + x^4 + x^3 + x + 1).
 #
-# Security Note:
-#     This lookup table is safe to use because the inverse() function is
-#     only called with PUBLIC x-coordinates in the Lagrange interpolation
-#     process. X-coordinates identify which shares are being used and are
-#     public values. Cache timing attacks on this table only reveal public data.
+# Timing Note:
+#     The table lookup has no constant-time guarantee. Interpolation uses it
+#     with public x-coordinate differences, while direct callers choose inputs.
 INVERSE_TABLE: Final[bytes] = bytes(
     [
         0x00,
