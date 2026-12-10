@@ -20,7 +20,7 @@ def add(a: int, b: int) -> int:
 
 
 def div(a: int, b: int) -> int:
-    """Divide two numbers in GF(2^8) using constant-time operations.
+    """Divide two numbers in GF(2^8) using multiplication and table lookup.
 
     Args:
         a: Dividend (0-255)
@@ -30,20 +30,19 @@ def div(a: int, b: int) -> int:
         Quotient a/b in GF(256), or 0 if a==0
 
     Raises:
-        ZeroDivisionError: If b == 0 (validated before constant-time path)
+        ZeroDivisionError: If b == 0.
+
+    Note:
+        This Python implementation has no constant-time guarantee. The
+        inverse-table lookup can depend on the divisor.
     """
-    # Validate b != 0 BEFORE entering constant-time code path
-    # This check is on public/validated data, branching is acceptable
+    # Division by zero is undefined in GF(256).
     if b == 0:
         raise ZeroDivisionError
 
-    # Now in constant-time path: a/b = a * b^(-1)
-    result = mul(a, inverse(b))  # Both must be constant-time
+    result = mul(a, inverse(b))
 
-    # Mask result to 0 if a == 0 (constant-time)
-    # Create mask: 0xFF if a != 0, 0x00 if a == 0
-    # Uses constant-time operations: (a | -a) propagates any set bit to sign position,
-    # right shift by 7 extracts to bit 0, mask to isolate, negate to get 0xFF or 0x00
+    # Return zero when the dividend is zero without changing the field result.
     a_nonzero_mask = -(((a | -a) >> 7) & 1) & 0xFF
     return result & a_nonzero_mask
 
@@ -51,10 +50,8 @@ def div(a: int, b: int) -> int:
 def inverse(a: int) -> int:
     """Calculate the multiplicative inverse of a number in GF(2^8).
 
-    Uses pre-computed lookup table for O(1) performance. This is safe because
-    inverse() only operates on PUBLIC x-coordinates (x-coordinate differences
-    in Lagrange interpolation), never on private y-values. Cache timing attacks
-    on this table are not a concern as they only reveal public data.
+    Uses a pre-computed lookup table for O(1) performance. Lookup timing can
+    depend on the input, so this function has no constant-time guarantee.
 
     Args:
         a: Value to invert (1-255). Must not be zero.
@@ -73,20 +70,23 @@ def inverse(a: int) -> int:
 
 
 def mul(a: int, b: int) -> int:
-    """Constant-time multiplication using bit-masking.
+    """Multiply two numbers in GF(2^8) with eight bit steps.
 
     Returns:
         The product of ``a`` and ``b`` in GF(2^8).
+
+    Note:
+        This Python implementation has no constant-time guarantee.
     """
     result: int = 0
 
-    # Process each bit of b from MSB to LSB
+    # Process each bit of b from MSB to LSB.
     for _ in range(8):
-        # Shift and reduce
+        # Shift and reduce.
         high_bit = (result >> 7) & 1
         result = ((result << 1) ^ (0x1B * high_bit)) & 0xFF
 
-        # Conditionally XOR a based on MSB of b
+        # Select a based on the MSB of b.
         result ^= a * ((b >> 7) & 1)
         b = (b << 1) & 0xFF
 

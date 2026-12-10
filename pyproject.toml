@@ -1,6 +1,6 @@
 [build-system]
-build-backend = "hatchling.build"
-requires = ["hatchling", "hatch-vcs"]
+build-backend = "maturin"
+requires = ["maturin>=1.9.4,<2.0"]
 
 [dependency-groups]
 dev = [
@@ -36,13 +36,14 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.15",
+  "Programming Language :: Python :: Implementation :: CPython",
   "Programming Language :: Python :: 3 :: Only",
   "Topic :: Security",
   "Topic :: Security :: Cryptography",
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-description = "A Python implementation of Shamir's Secret Sharing"
+description = "A Python Shamir Secret Sharing package with a Rust core"
 dynamic = ["version"]
 keywords = ["cryptography", "secret-sharing", "shamir", "security", "vault"]
 license = { text = "MPL-2.0" }
@@ -64,16 +65,10 @@ skips = [
   "B105",
 ] # Skip assert_used and hardcoded_password_string (false positives on error messages)
 
-[tool.hatch.build.hooks.vcs]
-version-file = "shamir/_version.py"
-
-[tool.hatch.build.targets.wheel]
-artifacts = ["shamir/py.typed"]
-packages = ["shamir"]
-
-[tool.hatch.version]
-fallback-version = "0.0.0"
-source = "vcs"
+[tool.maturin]
+manifest-path = "rust/Cargo.toml"
+module-name = "shamir._native"
+python-source = "."
 
 [tool.mutmut]
 paths_to_mutate = ["shamir/"]
@@ -81,10 +76,11 @@ pytest_add_cli_args_test_selection = ["-m", "not slow and not benchmark"]
 
 
 [tool.pytest.ini_options]
-addopts = ["--strict-markers", "--strict-config", "-ra"]
+addopts = ["--strict-markers", "--strict-config", "-ra", "-m", "not timing"]
 markers = [
   "benchmark: marks tests as benchmarks (deselect with '-m \"not benchmark\"')",
   "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+  "timing: opt-in statistical diagnostics; no constant-time guarantee",
 ]
 minversion = "8.0"
 pythonpath = ["."]
@@ -96,8 +92,8 @@ line-length = 88
 target-version = "py311"
 
 [tool.ruff.lint]
-extend-select = ["ANN", "PYI", "PGH003"]
-ignore = ["COM812", "RUF067"]
+extend-select = ["ANN", "PYI", "blanket-type-ignore"]
+ignore = ["missing-trailing-comma", "non-empty-init-module"]
 preview = true
 select = ["ALL"]
 
@@ -105,8 +101,8 @@ select = ["ALL"]
 known-first-party = ["shamir"]
 
 [tool.ruff.lint.per-file-ignores]
-"shamir/__init__.py" = ["C901"]  # combine() complexity is 11, acceptable for version handling
-"shamir/math/__init__.py" = ["A005"]
+"shamir/__init__.py" = ["complex-structure"]  # combine() complexity is 11, acceptable for version handling
+"shamir/math/__init__.py" = ["stdlib-module-shadowing"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

@@ -10,18 +10,25 @@ updates:
     schedule:
       interval: "daily"
     cooldown:
-      default-days: 14
+      default-days: 7
   - package-ecosystem: "pre-commit"
     directory: "/"
     target-branch: "develop"
     schedule:
       interval: "daily"
     cooldown:
-      default-days: 14
-  - package-ecosystem: "uv" # See documentation for possible values
-    directory: "/" # Location of package manifests
+      default-days: 7
+  - package-ecosystem: "uv"
+    directory: "/"
     target-branch: "develop"
     schedule:
       interval: "daily"
     cooldown:
-      default-days: 14
+      default-days: 7
+  - package-ecosystem: "cargo"
+    directory: "/rust"
+    target-branch: "develop"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 7

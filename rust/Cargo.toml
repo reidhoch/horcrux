@@ -1,0 +1,15 @@
+[package]
+name = "horcrux"
+version = "1.3.2"
+edition = "2021"
+license = "MPL-2.0"
+description = "Rust core for Horcrux Shamir Secret Sharing"
+repository = "https://github.com/reidhoch/horcrux"
+rust-version = "1.85"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py311"] }

@@ -1,11 +1,9 @@
-"""Constant-time operation tests for Shamir's Secret Sharing.
+"""Timing diagnostics and deterministic checks for Shamir's Secret Sharing.
 
-These tests attempt to verify that operations do not leak timing information
-about secret data. While Python's CPython implementation makes true constant-time
-guarantees impossible, these tests help identify obvious timing side-channels.
-
-Note: These tests are statistical and may occasionally fail due to system noise.
-They are marked as slow and can be skipped during normal development.
+Statistical timing tests are opt-in measurements of the current environment.
+They are noisy and passing results do not prove constant-time behavior. Run
+them with ``uv run pytest -m timing``. Deterministic structural and
+documentation checks remain in the default suite.
 """
 
 import statistics
@@ -19,6 +17,7 @@ from shamir.math import add, div, mul
 
 
 @pytest.mark.slow
+@pytest.mark.timing
 class TestConstantTimeOperations:
     """Test that operations don't leak timing information about secrets."""
 
@@ -204,6 +203,7 @@ class TestConstantTimeOperations:
 
 
 @pytest.mark.slow
+@pytest.mark.timing
 class TestGF256ConstantTime:
     """Test that GF(256) operations are constant-time."""
 
@@ -376,6 +376,7 @@ class TestTimingDocumentation:
         assert len(operations) == len(constant_time_required)
 
 
+@pytest.mark.timing
 class TestTimingAttackResistance:
     """Test resistance to known timing attack vectors."""
 
