@@ -87,7 +87,7 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]
-extend-exclude = ["examples", "tests"]
+extend-exclude = ["examples", "scripts", "tests"]
 line-length = 88
 target-version = "py311"
 
@@ -118,7 +118,7 @@ python-version = "3.11"
 project = "uv"
 
 [tool.ty.src]
-exclude = ["examples/**", "tests/**"]
+exclude = ["examples/**", "scripts/**", "tests/**"]
 
 [tool.ty.rules]
 blanket-ignore-comment = "error"
