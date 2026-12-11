@@ -6,7 +6,7 @@ requires = ["maturin>=1.9.4,<2.0"]
 dev = [
   "bandit[toml]>=1.8.0",
   "complexipy>=5.1.0",
-  "hypothesis>=6.142.1",
+  "hypothesis>=6.170.28",
   "mutmut>=3.4.0",
   "mypy>=1.16",
   "pip-audit>=2.9.0",
