@@ -4,7 +4,7 @@ requires = ["maturin>=1.9.4,<2.0"]
 
 [dependency-groups]
 dev = [
-  "bandit[toml]>=1.8.0",
+  "bandit[toml]>=1.9.4",
   "complexipy>=5.1.0",
   "hypothesis>=6.170.28",
   "mutmut>=3.4.0",
