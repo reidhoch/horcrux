@@ -7,31 +7,29 @@
 
 > A Python package with a Rust core for Shamir's Secret Sharing, based on HashiCorp Vault's approach.
 
-**Horcrux** lets you split secrets into multiple shares where any threshold number can reconstruct the original secret, but fewer shares reveal nothing. Think of it as splitting a key to a vault into pieces—you need enough pieces to open it, but each piece alone is useless.
+Horcrux splits a secret into shares. Any threshold number of correctly generated shares reconstructs the original secret. Fewer than the threshold reveal no information about secret values. This holds when the library samples the non-constant polynomial coefficients independently and uniformly at random. Horcrux does not authenticate shares, so protect shares from tampering.
 
-## Why Use Secret Sharing?
+## Why use secret sharing?
 
-**Single Point of Failure**: Storing a password, encryption key, or wallet seed in one place means losing it loses everything.
+Storing a password, an encryption key, or a wallet seed in one place puts everything at risk. If you lose that one copy, you lose the secret. If an attacker finds it, they get everything.
 
-**Single Point of Compromise**: Storing it in one place also means finding it steals everything.
+Secret sharing solves both problems. Split your secret into N shares, and any K shares can reconstruct it. This gives you:
 
-**Secret Sharing Solves Both**: Split your secret into N shares where any K shares can reconstruct it. Now you can:
-
-- Lose up to (N-K) shares and still recover your secret
-- Require an attacker to compromise K locations instead of one
-- Distribute trust across multiple parties without any single party having access
+- Lose up to (N-K) shares and still recover the secret
+- Force an attacker to compromise K locations instead of one
+- Distribute trust across multiple parties, with no single party holding enough shares to reconstruct the secret
 
 ## Features
 
-- ✅ **No third-party Python runtime dependencies** - The package uses a compiled Rust extension
-- ✅ **Information-theoretic security** - Shares below threshold reveal nothing
-- ✅ **Rust-backed operations** - Split and combine hot loops run in native code
-- ✅ **Input size bound** - MAX_SECRET_SIZE limits secrets to 100MiB
-- ✅ **Parity-tested** - Native results are checked against the Python reference
-- ✅ **Type-safe** - Full type hints with strict mypy checking, PEP 561 compliant
-- ✅ **CPython 3.11+** - Stable-ABI wheels for supported platforms
-- ✅ **Battle-tested** - Based on HashiCorp Vault's proven implementation
-- ✅ **Security monitoring** - Automated SAST, dependency scanning, secrets detection
+- No third-party Python runtime dependencies: the package uses a compiled Rust extension.
+- Information-theoretic threshold confidentiality: correctly generated below-threshold shares reveal no secret-value information when the library samples non-constant coefficients independently and uniformly at random.
+- Rust-backed operations: the split and combine hot loops run in native code.
+- Input size bound: MAX_SECRET_SIZE limits secrets to 100MiB.
+- Parity-tested: the test suite checks native results against the Python reference.
+- Type annotations: the package ships PEP 561 type information, and `ty` is the configured checker.
+- CPython 3.11+: the project publishes stable-ABI wheels for supported platforms.
+- Based on HashiCorp Vault's implementation of Shamir's Secret Sharing.
+- Security monitoring: CI runs automated SAST, dependency scanning, and secrets detection.
 
 ## Installation
 
@@ -39,7 +37,7 @@
 pip install horcrux
 ```
 
-Prebuilt wheels are published for CPython 3.11+ on Linux x86_64/aarch64,
+The project publishes prebuilt wheels for CPython 3.11+ on Linux x86_64/aarch64,
 macOS x86_64/arm64, and Windows x64. Source installs require Rust 1.85 or
 newer. The package requires its native extension and has no pure-Python runtime
 fallback.
@@ -50,7 +48,7 @@ Or with [uv](https://docs.astral.sh/uv/):
 uv add horcrux
 ```
 
-## Quick Start
+## Quick start
 
 ```python
 from shamir import Shares, split, combine
@@ -73,11 +71,11 @@ recovered = combine([shares[0], shares[2], shares[4]])
 assert recovered == secret
 ```
 
-## Real-World Examples
+## Real-world examples
 
-### 🔐 Cryptocurrency Wallet Backup
+### Cryptocurrency wallet backup
 
-Protect your crypto wallet seed phrase across multiple secure locations. Lose your house in a fire? Your backup shares in other cities can still recover your wallet. See [`examples/crypto_wallet.py`](examples/crypto_wallet.py) for complete implementation with multiple backup strategies.
+Store your crypto wallet seed phrase across multiple locations. If you lose your house in a fire, backup shares in other cities can still recover your wallet. See [`examples/crypto_wallet.py`](examples/crypto_wallet.py) for the full example with multiple backup strategies.
 
 ```python
 from examples.crypto_wallet import WalletBackup, BackupStrategy
@@ -94,16 +92,18 @@ shares = backup.create_shares()
 recovered_seed = WalletBackup.recover_seed([shares[0], shares[2], shares[4]])
 ```
 
-**Strategies Available:**
+Example configurations:
 
-- **Convenient**: 3 shares, need 2 (easier management)
-- **Balanced**: 5 shares, need 3 (recommended)
-- **Paranoid**: 7 shares, need 4 (high security)
-- **Maximum**: 9 shares, need 5 (maximum security)
+- 3 shares, threshold 2
+- 5 shares, threshold 3
+- 7 shares, threshold 4
+- 9 shares, threshold 5
 
-### 💼 Digital Inheritance
+These values are examples, not security rankings. Choose a configuration based on recovery needs and compromise risks.
 
-Ensure your family can access your digital assets after you pass away, but not before. Split passwords and account recovery information across family members and your estate lawyer. See [`examples/digital_inheritance.py`](examples/digital_inheritance.py) for complete estate planning solution.
+### Digital inheritance
+
+Your family can access your digital assets after you pass away, but not before. Split passwords and account recovery information across family members and your estate lawyer. See [`examples/digital_inheritance.py`](examples/digital_inheritance.py) for the full example.
 
 ```python
 from examples.digital_inheritance import setup_inheritance_package
@@ -122,15 +122,15 @@ shares = setup_inheritance_package(assets, num_shares=5, threshold=3)
 # After legal declaration of death, any 3 beneficiaries can reconstruct
 ```
 
-### More Examples
+### More examples
 
 - [`examples/hello.py`](examples/hello.py) - Basic usage demonstration
 - [`examples/password.py`](examples/password.py) - Password generation and sharing
 - [`examples/image.py`](examples/image.py) - Binary file splitting with CLI
 
-## API Reference
+## API reference
 
-### Type Aliases
+### Type aliases
 
 For better documentation and type safety, the library provides these type aliases:
 
@@ -145,18 +145,18 @@ These aliases make function signatures more self-documenting and improve IDE sup
 
 Split a secret into cryptographic shares.
 
-**Parameters:**
+Parameters:
 
 - `secret` (`bytes`): The secret data to split (max 100MiB)
 - `parts` (`int`): Total number of shares to create (2-255)
-- `threshold` (`int`): Minimum shares needed to reconstruct (2-255)
+- `threshold` (`int`): Minimum shares needed to reconstruct (`2 <= threshold <= parts <= 255`)
 - `rng` (`Random`, optional): Random number generator. Defaults to `SystemRandom()` (cryptographically secure)
 
-**Returns:** `Shares` (alias for `list[bytearray]`) - The generated shares
+Returns: `Shares` (alias for `list[bytearray]`) - The generated shares
 
-**Raises:** `ValueError` - If parameters are invalid (empty secret, secret > 100MiB, parts < threshold, values > 255, etc.)
+Raises: `ValueError` - If parameters are invalid (empty secret, secret > 100MiB, parts < threshold, values > 255, etc.)
 
-**Example:**
+Example:
 
 ```python
 from shamir import Shares, split
@@ -172,19 +172,26 @@ shares: Shares = split(secret, parts=5, threshold=3)
 
 Reconstruct a secret from shares.
 
-**Parameters:**
+Parameters:
 
-- `parts` (`Shares`): List of shares to combine (at least threshold required)
+- `parts` (`Shares`): List of shares to combine. Provide at least two, and at least
+  the threshold number created by the corresponding `split()` call.
 
-**Returns:** `bytearray` - The reconstructed secret
+Returns: `bytearray` - The reconstructed secret
 
-**Raises:**
+Raises:
 
-- `ValueError` - If fewer than 2 parts provided, parts have mismatched lengths, parts are too short, or duplicate parts detected
+- `ValueError` - If you supply fewer than 2 parts, a part is too short, lengths
+  differ, or the final-byte x-coordinates are not unique
 
-**Important:** This function does not validate the threshold. Providing fewer than the required threshold shares will produce an incorrect result without error. Always ensure you provide at least the threshold number of shares used during `split()`.
+Important: Shares do not store the threshold, so `combine()` cannot tell whether
+you supplied enough shares. It checks the share count, minimum/equal lengths, and
+duplicate final-byte x-coordinates, but it does not authenticate share values or
+detect tampering. Too few or altered shares may produce an incorrect result
+without an error. Provide at least the threshold used by the corresponding
+`split()` call.
 
-**Example:**
+Example:
 
 ```python
 from shamir import Shares, combine
@@ -195,79 +202,98 @@ recovered = combine(selected_shares)
 print(recovered.decode("utf-8"))
 ```
 
-## How It Works
+## How it works
 
 Horcrux implements Shamir's Secret Sharing over the Galois Field GF(256):
 
-1. **Polynomial Construction**: For each byte of the secret, create a random polynomial of degree (threshold-1) with the secret byte as the constant term
-2. **Share Generation**: Evaluate the polynomial at N different x-coordinates to produce N shares
-3. **Secret Recovery**: Use Lagrange interpolation to reconstruct the polynomial from any K shares, then evaluate at x=0 to recover the secret
-4. **Security**: Information-theoretic security means K-1 shares reveal mathematically zero information about the secret
+1. Polynomial construction: for each byte of the secret, create a random polynomial of degree (threshold-1) with the secret byte as the constant term.
+2. Share generation: evaluate the polynomial at N different x-coordinates to produce N shares.
+3. Secret recovery: use Lagrange interpolation to reconstruct the polynomial from any K shares, then evaluate at x=0 to recover the secret.
+4. Security: for correctly generated shares, fewer than the threshold reveal no information about secret values. This holds when the library samples the non-constant coefficients independently and uniformly at random.
 
-Each share consists of `[y_values..., x_coordinate]`, where the x-coordinate is
-the last byte.
+Each share consists of `[y_values..., x_coordinate]` and has `secret_length + 1`
+bytes. `split()` stores the x-coordinate as the last byte, and it generates
+coordinates in the range 1–255. The share does not store the original threshold.
 
-## Security Properties
+Shares created by versions 1.1.0–1.3.0 may contain a legacy `0x01` prefix. They are
+incompatible with the current format and may reconstruct incorrectly without an
+error. Re-split affected secrets from the original.
 
-### Information-Theoretic Security
+## Security properties
 
-**Below-threshold shares reveal nothing**: This is an information-theoretic guarantee, not a claim about computational difficulty. With K-1 shares, for any possible secret value, there exists a valid Kth share that would reconstruct to that secret. The K-1 shares provide zero information about which secret is real.
+### Information-theoretic security
 
-### Security Guarantees
+Below-threshold confidentiality: for correctly generated shares, any collection below
+the threshold reveals no secret-value information. This holds when the library
+samples the non-constant polynomial coefficients independently and uniformly at
+random. This is a confidentiality property. It does not provide share integrity or
+authenticity.
 
-- ✅ **Information-theoretic threshold property**: Fewer than the threshold number of valid shares reveal no information about the secret, assuming independent, unpredictable coefficients.
-- ✅ **Cryptographic RNG by default**: `split()` defaults to `SystemRandom()`, which uses operating-system randomness.
-- ✅ **Input size bound**: `MAX_SECRET_SIZE` is 100MiB. Memory use also scales with the number of shares and threshold, so callers must budget for their selected parameters.
-- ✅ **No local `unsafe` blocks**: The Rust source in this repository uses safe Rust APIs. This does not cover unsafe code in dependencies or protect Python-managed buffers.
+### Security guarantees
 
-**Timing and memory limitations:**
+- Information-theoretic threshold confidentiality: correctly generated below-threshold shares reveal no secret-value information. This holds when the library samples non-constant coefficients independently and uniformly at random.
+- No share authenticity or integrity: `combine()` checks the structure of a share, not its contents or provenance. Altered or insufficient shares may produce an incorrect result without an error.
+- Cryptographic RNG by default: `split()` defaults to `SystemRandom()`, which uses operating-system randomness.
+- Input size bound: `MAX_SECRET_SIZE` limits secrets to 100MiB. Memory use also scales with the number of shares and the threshold, so callers must budget for the selected parameters.
+- No local `unsafe` blocks: the Rust source in this repository uses safe Rust APIs. This does not cover unsafe code in dependencies, and it does not protect Python-managed buffers.
 
-Horcrux makes no constant-time guarantee. We have not formally verified the Rust
-implementation or audited generated machine code across compilers and processors.
-Execution time can depend on the compiler, processor, runtime, and system load.
-The marked statistical timing tests are opt-in diagnostics; passing results do not
-prove constant-time behavior.
+Timing and memory limitations:
+
+Horcrux makes no constant-time guarantee. The project has not formally verified the
+Rust implementation, and it has not audited the generated machine code across
+compilers and processors. Execution time can depend on the compiler, the
+processor, the runtime, and the system load. The marked statistical timing tests
+are opt-in diagnostics. Passing results do not prove constant-time behavior.
 
 Horcrux also makes no zeroization guarantee. Python and Rust may retain copies of
 secret material after an operation. Clear returned bytearrays after use where
-practical, and avoid treating that as a guarantee that every copy was erased.
+practical, but do not assume that clearing erases every copy.
 
-### Threat Model
+### Threat model
 
-**Protected Against:**
+Protected against:
 
-- Compromise of up to (threshold-1) share locations
+- Confidentiality for fewer than the threshold number of correctly generated shares,
+  provided the library samples the non-constant polynomial coefficients
+  independently and uniformly at random.
 - Loss of up to (parts-threshold) shares
-- Partial information leakage from shares
 - Requests to split secrets larger than the 100MiB input limit
 
-**Not Protected Against:**
+Not protected against:
 
+- Share-length metadata is visible, and each share reveals the original secret
+  length.
 - Compromise of threshold or more shares
+- Tampering with, replacing, or mixing shares. `combine()` does not authenticate
+  or integrity-check the contents of a share, so altered shares may produce
+  incorrect output without an error.
 - Timing and other side-channel attacks on the system running the code
 - Disclosure of secret material from process memory or retained copies
 - Social engineering to gather shares
 - Compromised random number generator
 
-### Best Practices
+### Best practices
 
-1. **Use high thresholds for valuable secrets**: 3-of-5 minimum, 4-of-7 for high value
-2. **Geographic distribution**: Store shares in different physical locations
-3. **Multiple custodians**: Don't give one person multiple shares
-4. **Secure storage**: Encrypt shares before cloud storage (defense in depth)
-5. **Regular audits**: Periodically verify shares are still accessible
-6. **Rotation after recovery**: Generate new shares after reconstruction (old shares may be compromised)
+1. Choose a threshold for your threat model: balance the shares needed for
+   recovery against the risks of compromise and loss. There is no universal safe
+   configuration.
+2. Geographic distribution: store shares in different physical locations.
+3. Multiple custodians: do not give one person multiple shares.
+4. Secure storage and transit: protect each share at rest and in transit,
+   including local backups. Use appropriate encryption and access controls.
+5. Regular audits: periodically check that shares are still accessible.
+6. Rotation after recovery: generate new shares after reconstruction (old shares may be compromised).
 
 ## Performance
 
-- **Native core**: Polynomial evaluation and reconstruction run in Rust; validation and Python RNG calls remain in Python.
-- **Timing**: Performance depends on secret size, number of shares, threshold, and hardware. The benchmark suite covers split/combine operations.
-- **Scalability**: Supports up to 255 shares with any threshold, max 100MiB secret size
-- **Time complexity**: Split is O(n×m×k); combine is O(n×p + p²), where n is secret length, m is the number of shares created, k is the threshold, and p is the number of shares passed to `combine()`.
-- **Split memory**: O(n×m) output shares plus O(n×k) random coefficients.
-- **Combine memory**: Input shares remain caller-owned; the operation uses O(p) coordinate/basis storage, O(n) output, and a temporary copy of one input share.
+- Native core: polynomial evaluation and reconstruction run in Rust. Validation and Python RNG calls remain in Python.
+- Timing: performance depends on secret size, number of shares, threshold, and hardware. The benchmark suite covers split/combine operations.
+- Scalability: the library supports up to 255 shares with any threshold, max 100MiB secret size.
+- Time complexity: split is O(n×m×k), and combine is O(n×p + p²). Here, n is the secret length and m is the number of shares created. k is the threshold, and p is the number of shares passed to `combine()`.
+- Split memory: O(n×m) output shares plus O(n×k) random coefficients.
+- Combine memory: input shares remain caller-owned. The operation uses O(p) coordinate/basis storage, O(n) output, and a temporary copy of one input share.
 
-**Optimizations applied:**
+Optimizations applied:
 
 - Rust handles the per-byte polynomial evaluation and interpolation loops.
 - The Python wrapper generates random coefficients once to preserve the existing RNG call contract.
@@ -280,29 +306,35 @@ Tested with:
 
 ## FAQ
 
-**Q: How many shares should I create?**
-A: 5 shares with threshold of 3 is a good balance for most use cases. High-value secrets may want 7 shares with threshold of 4.
+Q: How many shares should I create?
+A: Choose the total and threshold according to your availability and compromise
+risks. There is no universal safe default. Use independent custodians or locations
+when practical, and test recovery.
 
-**Q: What happens if I lose some shares?**
+Q: What happens if I lose some shares?
 A: You can lose up to (parts - threshold) shares and still recover. With 5 shares and threshold of 3, you can lose 2 shares.
 
-**Q: Can an attacker learn anything from one share?**
-A: No. This has information-theoretic security—below threshold shares reveal mathematically zero information about the secret.
+Q: Can an attacker learn anything from one share?
+A: A correctly generated share below the threshold reveals no information about secret
+bytes. This property holds when the library samples the non-constant coefficients
+independently and uniformly at random. Shares still reveal the secret length and
+are not authenticated, so treat every share as sensitive.
 
-**Q: Should I encrypt shares before storing?**
-A: Shares are already cryptographically secure, but encrypting before cloud storage adds defense in depth. Local storage (safe, deposit box) doesn't need encryption.
+Q: Should I encrypt shares before storing?
+A: Yes. Treat every share as sensitive and protect it in local and remote storage
+and during transfer. Horcrux does not encrypt or authenticate shares.
 
-**Q: Can I split already-encrypted data?**
+Q: Can I split already-encrypted data?
 A: Yes. Secret sharing works on any binary data, including encrypted data, password hashes, or random keys.
 
-**Q: Is this the same as multi-sig cryptocurrency wallets?**
-A: Similar concept but different implementation. Multi-sig requires blockchain support. Secret sharing works for any secret (keys, passwords, files) and doesn't require blockchain.
+Q: Is this the same as multi-sig cryptocurrency wallets?
+A: The concept is similar, but the implementation differs. Multi-sig requires blockchain support. Secret sharing works for any secret (keys, passwords, files) and does not require blockchain.
 
-**Q: Can I use this for commercial projects?**
-A: Yes. Licensed under MPL-2.0, which permits commercial use. See [LICENSE](LICENSE) for details.
+Q: Can I use this for commercial projects?
+A: Yes. The project is licensed under the MPL-2.0, which permits commercial use. See [LICENSE](LICENSE) for details.
 
-**Q: What's the maximum secret size?**
-A: 100MiB (`MAX_SECRET_SIZE`). Total memory use also depends on the number of shares and the threshold. For most use cases (passwords, keys, seed phrases), this is more than sufficient.
+Q: What is the maximum secret size?
+A: 100MiB (`MAX_SECRET_SIZE`). Total memory use also depends on the number of shares and the threshold. For most use cases (passwords, keys, seed phrases), this is more than enough.
 
 ## Development
 
@@ -317,21 +349,25 @@ cd horcrux
 rustup toolchain install stable
 uv sync
 
-# Install pre-commit hooks
-uv run pre-commit install
+# Install Git hooks
+uv run prek install
 ```
 
-### Running Tests
+The Python API requires the compiled Rust/PyO3 extension `shamir._native`.
+`uv sync` builds it with Maturin. If an existing editable install is missing
+the extension, run `uv sync --reinstall-package horcrux` to rebuild it.
+
+### Running tests
 
 ```bash
 # Run full test suite
 uv run pytest -n auto
 
 # Run Rust unit tests
-cargo test --manifest-path rust/Cargo.toml
+cargo test --manifest-path rust/Cargo.toml --locked
 
 # With coverage report
-uv run pytest --cov=shamir --cov-report=html
+uv run pytest --cov=shamir --cov-branch --cov-report=html
 
 # Run specific test file
 uv run pytest tests/test_shamir.py -v
@@ -349,7 +385,7 @@ uv run pytest -m timing -v
 uv run pytest tests/test_fuzz_comprehensive.py -v
 ```
 
-### Running Benchmarks
+### Running benchmarks
 
 ```bash
 # Run benchmarks with pytest-codspeed
@@ -364,24 +400,24 @@ uv run pytest -m "not benchmark and not timing"
 
 Benchmarks track performance of core operations across different configurations:
 
-- **Split/Combine operations**: 16 B, 256 B, 16 KB
-- **Share configurations**: Standard (5 parts/3 threshold)
-- **Roundtrip operations**: Complete split+combine cycles
-- **GF(256) math primitives**: Addition, multiplication, division, and inverse operations
-- **Polynomial operations**: Polynomial evaluation and Lagrange interpolation
+- Split/combine operations: 16 B, 256 B, 16 KB
+- Share configurations: standard (5 parts/3 threshold)
+- Roundtrip operations: complete split+combine cycles
+- GF(256) math primitives: addition, multiplication, division, and inverse operations
+- Polynomial operations: polynomial evaluation and Lagrange interpolation
 
-### Code Quality
+### Code quality
 
 ```bash
-# Run all pre-commit checks
-uv run pre-commit run --all-files
+# Run configured hooks
+uv run prek run --all-files
 
 # Individual checks
-uv run ruff check shamir          # Linting
-uv run ruff format shamir         # Formatting
-uv run mypy shamir/               # Type checking
+uv run ruff check shamir scripts          # Linting
+uv run ruff format --check shamir scripts # Formatting
+uv run ty check                            # Type checking
 cargo fmt --manifest-path rust/Cargo.toml -- --check
-cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
 
 # Security scanning
 uv run bandit -r shamir/ -s B105  # Python security linting
@@ -390,7 +426,7 @@ uv run pip-audit --desc           # Dependency vulnerability scanning
 
 ### Contributing
 
-See [`AGENTS.md`](AGENTS.md) for comprehensive development guidelines including:
+See [`AGENTS.md`](AGENTS.md) for development guidelines, including:
 
 - Code conventions and style requirements
 - Testing best practices
@@ -400,9 +436,9 @@ See [`AGENTS.md`](AGENTS.md) for comprehensive development guidelines including:
 
 All contributions must:
 
-- Pass all tests (100% coverage required)
+- Pass the configured checks and the relevant test suite. CI uploads coverage, but it does not enforce a percentage threshold.
 - Pass ruff linting with all rules enabled
-- Pass mypy strict type checking
+- Pass configured type checking with `ty`
 - Include tests for new functionality
 - Follow existing code patterns
 
@@ -427,45 +463,45 @@ See [Releases](https://github.com/reidhoch/horcrux/releases) for detailed versio
 
 Recent changes:
 
-- **Unreleased**: Removed share format versioning (breaking change)
+- Unreleased: removed share format versioning (breaking change)
   - Shares use a single format: `[y_values..., x_coordinate]` (secret_length + 1 bytes)
   - Removed the `version` parameter from `split()` and `combine()`
-  - Shares created by v1.1.0–v1.3.0 with the `0x01` version prefix are no longer compatible: `combine()` treats the prefix as a y-value and silently reconstructs an incorrect secret with no error, so re-split any affected secrets
-- **v1.3.0**: Enhanced security hardening with statistical validation
-  - Added explicit `version` parameter to `combine()` for 100% reliable version detection
+  - Shares created by v1.1.0–v1.3.0 may contain the legacy `0x01` prefix. The current format does not support it, so `combine()` treats the prefix as a y-value and silently reconstructs an incorrect secret. Re-split affected secrets from the original.
+- v1.3.0: security hardening with statistical validation
+  - Added an explicit `version` parameter to `combine()` for 100% reliable version detection
   - Improved version detection with majority voting (false positive rate: 1/256 → 1/65536)
-  - Enhanced security documentation with Python constant-time limitations
+  - Documented the Python constant-time limitations in the security documentation
   - Added statistical timing tests using the Kruskal-Wallis H-test to evaluate timing variation
-  - New comprehensive property-based fuzz tests with Hypothesis
+  - New property-based fuzz tests with Hypothesis
   - 142 tests (9 new fuzz tests, 6 new enhanced timing tests)
-- **v1.2.0**: Security hardening and performance optimizations
-  - Added MAX_SECRET_SIZE (100MB) limit to prevent memory exhaustion DoS
-  - Enhanced security documentation with RNG and memory security guidance
-  - Performance improvement from optimized combine() loop
-  - Memory reduction from `__slots__` optimization
+- v1.2.0: security hardening and performance optimizations
+  - Added the MAX_SECRET_SIZE (100MB) limit to prevent memory exhaustion DoS
+  - Documented RNG and memory security guidance in the security documentation
+  - Performance improvement from an optimized combine() loop
+  - Memory reduction from the `__slots__` optimization
   - Added type aliases (Share, Shares) and Literal types for better type safety
-  - Added py.typed marker for PEP 561 compliance
+  - Added the py.typed marker for PEP 561 compliance
   - New security workflow with Semgrep, Bandit, pip-audit, GitLeaks
-- **v1.1.0**: Added share format versioning with backward compatibility
-- **v1.0.7**: Comprehensive security and property-based testing
-- **v1.0.0**: Initial stable release
+- v1.1.0: added share format versioning with backward compatibility
+- v1.0.7: security and property-based testing
+- v1.0.0: initial stable release
 
 ## License
 
-This project is licensed under the **Mozilla Public License 2.0 (MPL-2.0)**.
+This project is licensed under the Mozilla Public License 2.0 (MPL-2.0).
 
 This means you can:
 
-- ✅ Use commercially
-- ✅ Modify and distribute
-- ✅ Use privately
-- ✅ Include in larger proprietary works
+- Use commercially
+- Modify and distribute
+- Use privately
+- Include in larger proprietary works
 
 You must:
 
-- 📄 Include license and copyright notice
-- 📄 Disclose source for MPL-licensed files
-- 📄 State changes made to MPL-licensed files
+- Include the license and copyright notice
+- Disclose the source for MPL-licensed files
+- State changes made to MPL-licensed files
 
 See [LICENSE](LICENSE) for full details.
 
@@ -489,7 +525,7 @@ If you use Horcrux in academic work, please cite:
 }
 ```
 
-## Star History
+## Star history
 
 <a href="https://www.star-history.com/#reidhoch/horcrux&type=date&legend=top-left">
  <picture>
@@ -505,6 +541,8 @@ If you use Horcrux in academic work, please cite:
 
 ---
 
-**Questions?** Open an [issue](https://github.com/reidhoch/horcrux/issues) or start a [discussion](https://github.com/reidhoch/horcrux/discussions).
+Questions? Open an [issue](https://github.com/reidhoch/horcrux/issues) or start a
+discussion.
 
-**Security Issues?** See [SECURITY.md](SECURITY.md) for responsible disclosure guidelines.
+Security guidance: see [SECURITY.md](SECURITY.md) for the implementation's security
+properties and limitations.

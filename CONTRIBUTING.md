@@ -16,7 +16,7 @@ Be friendly and welcoming while maintaining high standards. Call out what works 
 
 - **Does this advance the codebase in the intended direction?** (Even perfect code for unwanted features should be rejected)
 - **API design and naming clarity** - Identify confusing patterns (e.g., parameter values that contradict defaults) or non-idiomatic code (mutable defaults, etc.). Contributed code will need to be maintained indefinitely, and by someone other than the author (unless the author is a maintainer).
-- **Security implications** - Does this introduce timing side channels? Expose secrets in errors?
+- **Security implications** - Does this expose secrets, assume shares are authentic, or imply constant-time or zeroization guarantees the package does not make?
 - **Suggest specific improvements**, not generic "add more tests" comments
 - **Think about API ergonomics and learning curve** from a user perspective
 
@@ -73,26 +73,26 @@ If something needs work, your review should help it get there through specific, 
 ✅ "This approach works but creates a circular dependency. Consider moving the validation to `shamir/errors.py`"
 
 ❌ "Security concerns"
-✅ "This branches on secret byte values which could leak timing information. Use constant-time comparison (see `shamir/utils/__init__.py:15` for pattern)"
+✅ "This error path includes secret material in its message. Keep secret bytes out of errors and logs."
 
 ### Review Checklist
 
 Before approving, verify:
 
-- [ ] All required development workflow steps completed (uv sync, prek, pytest)
+- [ ] Python workflow passes (`uv sync`, configured Prek hooks, and pytest); run Rust checks for Rust changes
 - [ ] Changes align with repository patterns and conventions
 - [ ] API changes are documented and backwards-compatible where possible
-- [ ] Error handling follows project patterns (specific exception types from Error enum)
+- [ ] Python facade validation reuses `Error` messages where applicable; native error paths are reviewed separately
 - [ ] Tests cover new functionality and edge cases
-- [ ] No security implications (timing attacks, secret leakage, etc.)
+- [ ] Security limitations are respected: no constant-time or zeroization guarantee, and shares are not authenticated
 - [ ] Dependencies justified if any added
-- [ ] Type hints complete and mypy passes
+- [ ] Type checks pass through the configured `ty` hook
 
 ## Dependency Management
 
 ### Philosophy
 
-- **Minimal dependencies**: Zero runtime dependencies (current state)
+- **Minimal dependencies**: No Python runtime dependencies are declared; the package requires its compiled Rust extension
 - **Justify additions**: New dependencies must have strong rationale
 - **Security first**: All dependencies reviewed for security advisories
 
@@ -117,7 +117,8 @@ Before adding a dependency:
 
 ### Semantic Versioning
 
-- **MAJOR.MINOR.PATCH** format (auto-generated via `hatch-vcs`)
+- Stable release tags use the `vMAJOR.MINOR.PATCH` format.
+- `scripts/set_release_version.py` validates the release tag and updates the Rust package version in `rust/Cargo.toml` and `rust/Cargo.lock`.
 - **MAJOR**: Breaking changes to public API
 - **MINOR**: New features, backward-compatible
 - **PATCH**: Bug fixes, no API changes
@@ -126,11 +127,6 @@ Before adding a dependency:
 
 - **Public API is sacred**: Breaking changes require major version bump
 - **Internal APIs can change**: Anything not in `__all__` is internal
-- **Deprecation process**:
-  1. Add deprecation warning (use `warnings.warn`)
-  2. Document in CHANGELOG
-  3. Wait minimum 1 major version
-  4. Remove in subsequent major version
 
 ### What Constitutes Breaking Changes
 
@@ -171,69 +167,68 @@ Each example should:
 - Use realistic data/scenarios
 - Add to examples group in pyproject.toml if new deps needed
 
-## Performance Expectations
-
-Tested on an Apple M1 Max:
-
-- 1MB secrets should split/combine in <30s
-- 255 parts (max) with threshold 128 should work reliably
-- Memory usage should be O(secret_size * parts)
+## Performance
 
 When optimizing:
 
-- Profile first - use `cProfile` or `py-spy`
-- Focus on hot paths - optimize what matters
-- Maintain security properties - constant-time operations
-- Benchmark changes - use pytest-codspeed benchmarks
+- Profile first and focus on measured hot paths.
+- Use the benchmark tests under `tests/benchmarks/` for representative measurements; the project includes `pytest-codspeed` as a development dependency.
+- Timing tests and benchmarks are diagnostics, not evidence of constant-time behavior.
 
 ## CI/CD
 
 ### Continuous Integration
 
-- **Python versions**: Tests run on Python 3.11, 3.12, 3.13, 3.14, 3.15 via GitHub Actions
-- **Coverage**: Uploaded to codecov (100% required)
-- **Formatting**: Ruff format check must pass (blocking)
-- **Linting**: All Ruff lint rules must pass (blocking)
-- **Type checking**: Mypy must pass with strict settings
+- **Python versions**: CI runs Python tests on 3.11–3.15 after `uv sync --locked --group dev`.
+- **Python checks**: Ruff format and lint checks run in the Python jobs; pytest runs with coverage and excludes slow, benchmark, and timing tests.
+- **Configured hooks**: A separate Prek job runs the hooks from `.pre-commit-config.yaml`, including `ty`.
+- **Rust checks**: A separate job runs formatting, Clippy, and Rust tests with stable Rust; `rust/Cargo.toml` declares Rust 1.85 as the minimum.
+- **Coverage**: Coverage is uploaded to Codecov; no 100% coverage threshold is configured.
+- `mypy` is a development dependency but is not a configured hook or CI check.
 
 ### Build System
 
-- **Build backend**: Hatch (PEP 621 compliant)
-- **Dependency management**: `uv` for fast, reliable dependency resolution
-- **Publishing**: Automated via `uv` to PyPI
+- **Build backend**: Maturin builds the required Rust/PyO3 extension.
+- **Dependency management**: `uv` installs and manages project and development dependencies.
+- **Publishing**: The GitHub release workflow builds distributions with Maturin and publishes them to PyPI using OIDC trusted publishing; see [Release Process](#release-process).
 
 ### Security Workflows
 
-The project includes comprehensive security scanning via `.github/workflows/security.yaml`:
+The dedicated `.github/workflows/security.yaml` runs on pushes and pull requests to `develop`, and weekly on Monday at 00:30 UTC:
 
-- **Semgrep SAST**: Advanced static analysis with OWASP Top 10, secrets, and security-audit rulesets
-- **Bandit**: Python-specific security linting configured in `pyproject.toml`
-- **pip-audit**: Dependency vulnerability scanning (fails on critical/high severity)
-- **GitLeaks**: Secrets detection across full git history
-- **Schedule**: Runs on push/PR, plus weekly Monday 00:00 UTC scans
-- **Results**: SARIF uploaded to GitHub Security tab
+- **Semgrep**: Static analysis; its SARIF report is uploaded to GitHub Security.
+- **Bandit**: Python security linting.
+- **pip-audit**: Dependency vulnerability scanning.
+- **Gitleaks**: Secret scanning.
 
-### Pre-commit Hooks
+Separate workflows also run CodeQL, Scorecards, and dependency review.
 
-The project uses pre-commit hooks (run via [prek](https://github.com/j178/prek), a Rust reimplementation of pre-commit) to ensure code quality:
+### Prek Hooks
+
+The project uses [Prek](https://github.com/j178/prek) with the hooks configured in `.pre-commit-config.yaml`:
 
 ```bash
-# Install hooks
+# Install the Git hooks
 uv run prek install
 
 # Run all hooks
 uv run prek run --all-files
-
-# Run specific hook
-uv run prek run ruff-format --all-files
 ```
 
 **Configured hooks:**
 
-- Ruff format (auto-formatting)
-- Ruff lint (code quality)
-- Mypy (type checking)
-- GitLeaks (secrets detection)
+- General pre-commit checks
+- `ty` (type checking)
+- Ruff check and format
+- Gitleaks (secret detection)
+
+Run type and Ruff checks directly when troubleshooting:
+
+```bash
+uv run ty check
+uv run ruff check shamir scripts
+uv run ruff format --check shamir scripts
+```
 
 ## Development Workflow
 
@@ -244,12 +239,14 @@ uv run prek run ruff-format --all-files
 git clone https://github.com/rhochstedler/horcrux.git
 cd horcrux
 
-# Install dependencies
+# Install the package and development dependencies; this builds the native extension
 uv sync
 
-# Install pre-commit hooks
+# Install Git hooks
 uv run prek install
 ```
+
+The package requires a Rust toolchain; `rust/Cargo.toml` declares Rust 1.85 as the minimum version.
 
 ### Making Changes
 
@@ -263,15 +260,21 @@ uv run prek install
 
 ### Before Committing
 
-**CRITICAL**: Always run these commands in sequence:
+Run the local Python checks in sequence:
 
 ```bash
 uv sync                              # Install dependencies
-uv run prek run --all-files          # Ruff + mypy + gitleaks
-uv run pytest -n auto                # Run full test suite
+uv run prek run --all-files          # Configured hooks, including ty, Ruff, and Gitleaks
+uv run pytest -n auto                # Run the local Python test suite
 ```
 
-**All three must pass** - this is enforced by CI
+For Rust changes, also run the Rust CI checks:
+
+```bash
+cargo fmt --manifest-path rust/Cargo.toml -- --check
+cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --locked
+```
 
 ## Adding to Public API
 
@@ -287,7 +290,7 @@ The public API (defined in `__all__`) is sacred - any changes require careful co
 
 - Adding functions: Ensure they solve real user problems
 - Changing signatures: Requires major version bump
-- Removing functions: Follow deprecation process (see API Stability & Versioning)
+- Removing functions: Coordinate public API removals and migration guidance with maintainers.
 
 ## Pull Request Guidelines
 
@@ -319,27 +322,22 @@ Include:
 - [ ] Pre-commit checks pass (`uv run prek run --all-files`)
 - [ ] New functionality has tests
 - [ ] Documentation updated (if needed)
-- [ ] CHANGELOG.md updated (if user-facing change)
 - [ ] Follows coding conventions (see AGENTS.md)
 - [ ] No security implications (see SECURITY.md)
 
 ## Release Process
 
-Releases are automated via GitHub Actions:
+Releases use stable `vMAJOR.MINOR.PATCH` tags. Publish a GitHub Release for the tag to trigger `.github/workflows/publish.yaml`:
 
-1. **Version bump**: Update version in appropriate commits
-2. **Create tag**: `git tag v1.2.3`
-3. **Push tag**: `git push origin v1.2.3`
-4. **GitHub Actions**: Automatically builds and publishes to PyPI
-5. **Create release**: Draft release notes on GitHub
-
-Version is auto-generated via `hatch-vcs` based on git tags.
+1. The workflow runs `uv run --no-sync python scripts/set_release_version.py "$RELEASE_TAG"` to update the Rust package version in `rust/Cargo.toml` and `rust/Cargo.lock` from the release tag.
+2. Maturin builds platform wheels and a source distribution.
+3. The workflow publishes the distributions to PyPI using OIDC trusted publishing.
 
 ## Getting Help
 
 - **Questions**: Open a discussion on GitHub
 - **Bugs**: Open an issue with reproduction steps
-- **Security**: See SECURITY.md for reporting vulnerabilities
+- **Security**: See SECURITY.md for security properties, limitations, and handling guidance
 - **Feature requests**: Open an issue describing use case
 
 ## License

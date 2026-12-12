@@ -2,36 +2,43 @@
 
 > **Audience**: LLM-driven engineering agents and human developers
 
-Horcrux is a Python implementation of Shamir's Secret Sharing based on HashiCorp Vault's approach. The library splits secrets into multiple parts where a threshold number of parts can reconstruct the original secret, using Galois Field GF(256) mathematics.
+Horcrux is a Python package for Shamir's Secret Sharing. The Python API validates
+inputs and dispatches production `split` and `combine` operations to the required
+Rust/PyO3 extension, `shamir._native`. The implementation uses GF(256).
 
 ## Required Development Workflow
 
-**CRITICAL**: Always run these commands in sequence before committing:
+Before committing a code change, run these commands in sequence:
 
 ```bash
-uv sync                              # Install dependencies
-uv run prek run --all-files          # Ruff + mypy + gitleaks
-uv run pytest -n auto                # Run full test suite
+uv sync                              # Install the package and development tools
+# Run configured hooks, including ty, Ruff, and Gitleaks
+uv run prek run --all-files
+uv run pytest -n auto                # Run the local Python test suite
 ```
 
-**All three must pass** - this is enforced by CI
+All three should pass before the change is considered ready. CI additionally runs
+separate Rust checks and a Python version matrix with its own test-marker filter.
 
 ## Repository Structure
 
-| Path               | Purpose                                                    |
-| ------------------ | ---------------------------------------------------------- |
-| `shamir/`          | Library source (Python ≥ 3.11), public API in `__init__.py` |
-| `├─math/`          | Galois Field GF(256) operations (add, mul, div, inverse)   |
-| `├─utils/`         | Polynomial class for Lagrange interpolation                |
-| `├─errors.py`      | Error message enum - all validation errors defined here    |
-| `tests/`           | Comprehensive pytest suite with markers (see TESTING.md)   |
-| `examples/`        | Demonstration projects                                     |
+| Path                 | Purpose                                                  |
+| -------------------- | -------------------------------------------------------- |
+| `shamir/__init__.py` | Public Python facade for `split` and `combine`           |
+| `shamir/_native.*`   | Required compiled Rust/PyO3 extension                    |
+| `shamir/math/`       | Python GF(256) reference helpers for tests and benchmarks |
+| `shamir/utils/`      | Python polynomial reference helper for tests/benchmarks  |
+| `shamir/errors.py`   | Error enum used by some Python-side validation           |
+| `rust/`              | Rust implementation of the production native backend    |
+| `tests/`             | Pytest suite with markers (see `TESTING.md`)              |
+| `examples/`          | Demonstration projects                                   |
 
 ## Core API
 
 **Public Exports** (from `shamir/__init__.py`):
 
-- `split(secret, parts, threshold, rng=None) -> Shares` - Split secret (max 100MB)
+- `split(secret, parts, threshold, rng=None) -> Shares` - Split a non-empty secret
+  up to 100 MiB; `2 <= threshold <= parts <= 255`
 - `combine(parts: Shares) -> bytearray` - Reconstruct secret
 - `__version__` - Package version string
 
@@ -42,37 +49,51 @@ uv run pytest -n auto                # Run full test suite
 - Minimal surface area - only essential functions exported
 - Simple signatures - standard Python types only
 - Explicit over implicit - all parameters required (except optional `rng`)
-- Fail fast - validation errors raise `ValueError` with messages from `Error` enum
+- Fail fast - reject invalid input; the `Error` enum covers some Python-side
+  validation messages, while the native backend also has its own error paths
 
 ## Mathematical Foundation
 
-- **Field**: GF(256) - all operations use `shamir.math.{add,mul,div}()` (NOT Python `+`, `*`, `/`)
-- **Polynomial Construction**: Each secret byte gets its own random polynomial (degree = threshold - 1)
-- **Interpolation**: Lagrange interpolation over GF(256) to reconstruct secrets
-- **Security**: Information-theoretic security - fewer than threshold parts reveal nothing
+- **Field**: GF(256); production field operations are in `rust/src/field.rs`. The
+  Python helpers in `shamir/math/` are for reference, tests, and benchmarks. Do not
+  implement field arithmetic with ordinary Python `+`, `*`, or `/`.
+- **Polynomial construction**: Each secret byte gets its own random polynomial
+  with degree `threshold - 1`.
+- **Interpolation**: The Rust backend uses Lagrange interpolation over GF(256)
+  to reconstruct secrets.
+- **Threshold privacy**: Shamir's threshold property assumes uniformly random
+  non-constant polynomial coefficients. Use the default cryptographic RNG in
+  production.
 
 ## Share Format
 
 `[y_values..., x_coordinate]` (secret_length + 1 bytes)
 
-- X-coordinate stored as 1-255 (last byte of share)
+- Generated x-coordinates are in the range 1–255 and stored as the last byte
 - Y-values occupy indices `0 .. secret_length - 1`
+- Share length is `secret_length + 1`; shares do not store the original threshold
 - See `shamir/__init__.py` for usage examples
+
+`combine` checks share count, lengths, and duplicate x-coordinates. It does not
+know the original threshold or authenticate shares; insufficient or altered shares
+can produce an incorrect result without an error.
 
 ## Code Conventions
 
 ### Type Annotations
 
-- **Strict typing required**: Complete type hints, `bytearray` for mutable bytes, `bytes` for immutable
-- **No `Any` types**: Use `object` or proper type unions
-- **Literal types**: For constrained values where applicable
-- Exception: Test files have `disallow_untyped_defs = false` override
+- Use complete type hints for public Python interfaces; use `bytearray` for mutable
+  bytes and `bytes` for immutable data.
+- Prefer `object` or specific unions over `Any`; use literal types for constrained
+  values where they improve clarity.
+- `ty` is configured for type checking. `mypy` is a development dependency, but it
+  is not a configured hook or CI check.
 
 ### Error Handling
 
-- **Use exact error messages**: All errors defined in `Error` enum in `shamir/errors.py`
-- Never create ad-hoc error messages - add to enum if needed
-- Always raise `ValueError` for validation errors
+- Reuse `Error` enum messages for Python facade validations where applicable.
+- Do not assume every validation message is defined in `shamir/errors.py`; inspect
+  the Python and Rust paths when changing error behavior.
 
 ### Ruff Configuration
 
@@ -80,21 +101,28 @@ uv run pytest -n auto                # Run full test suite
 - **Line length**: 88 characters (Black-compatible)
 - **Docstring style**: Google format for all public functions
 
-### Performance Patterns
+### Implementation Practices
 
-- **Use `__slots__`**: Reduce memory footprint (see `Polynomial` class)
-- **Avoid list comprehensions in hot loops**: Use direct indexing
-- **Type hints improve performance**: Enables better optimizations
+- The Python `Polynomial` helper uses `__slots__`; production polynomial work is
+  implemented in Rust.
+- Profile before optimizing, and avoid unnecessary allocations in hot loops.
+- Type hints document interfaces and enable static checking; they do not make
+  Python code run faster.
 
 ## Security Guidelines
 
-This is a **security-focused library**. All code must maintain:
+This is a **security-focused library**. Keep these limits and practices clear:
 
-1. **Constant-time operations**: No branching on secret data, use constant-time comparison
-2. **No secret leakage**: Secrets never appear in logs or error messages
-3. **Cryptographic RNG**: Default to `SystemRandom()`, only accept `Random` for testing
-4. **Input validation**: Validate all inputs before processing, fail fast
-5. **Resource limits**: Enforce `MAX_SECRET_SIZE` (100MB) to prevent DoS attacks
+1. **Timing and zeroization**: The project makes no constant-time or zeroization
+   guarantee. Timing tests are diagnostics, not evidence of a constant-time
+   implementation; Python and Rust may retain secret copies in memory.
+2. **No secret leakage**: Do not log secrets or include them in error messages.
+3. **Cryptographic RNG**: `split` defaults to `SystemRandom`. Use a custom RNG only
+   for tests, reproducibility, or a carefully designed RNG integration.
+4. **Input validation and share integrity**: Validate inputs, but do not describe
+   `combine` as authenticating shares. Altered shares can corrupt reconstruction.
+5. **Resource limits**: `MAX_SECRET_SIZE` is 100 MiB. Parts and thresholds are
+   limited to 255.
 
 **See SECURITY.md for detailed cryptographic standards and threat model considerations**
 
@@ -103,7 +131,9 @@ This is a **security-focused library**. All code must maintain:
 ### Galois Field Gotchas
 
 1. **No standard operators**: Cannot use `+`, `*`, `/` on GF(256) elements
-   - Use `shamir.math.add()`, `shamir.math.mul()`, `shamir.math.div()`
+   - In Python reference utilities, use `shamir.math.add()`,
+     `shamir.math.mul()`, and `shamir.math.div()`; production operations run in
+     Rust.
    - Standard Python operators give wrong results (modulo 256 ≠ GF(256))
 
 2. **Zero handling**: Division by zero is undefined in GF(256)
@@ -149,26 +179,31 @@ Be brief and to the point. Do not regurgitate information easily gleaned from co
 - Imports at top of file (never in test body)
 - Explicit byte literals: `b"Hello"` not string encodings
 
-**See TESTING.md for detailed test organization, markers, and constant-time testing**
+The default pytest configuration excludes timing tests. CI also excludes slow and
+benchmark tests; see `TESTING.md` for the exact selectors and timing diagnostics.
 
 ## Key Commands
 
 ### Validation
 
-- **Linting**: `uv run ruff check` (or `--fix`)
-- **Formatting**: `uv run ruff format`
-- **Type Checking**: `uv run mypy`
+- **Linting**: `uv run ruff check shamir scripts`
+- **Formatting**: `uv run ruff format --check shamir scripts`
+- **Type checking**: `uv run ty check`
 - **All Checks**: `uv run prek run --all-files`
+- **Rust formatting**: `cargo fmt --manifest-path rust/Cargo.toml -- --check`
+- **Rust linting**:
+  `cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings`
+- **Rust tests**: `cargo test --manifest-path rust/Cargo.toml --locked`
 
 ### Security Scans
 
-- **Secrets**: `uv run prek run gitleaks --all-files`
-- **Python Security**: `uv run bandit -r shamir/ -s B105`
-- **Dependencies**: `uv run pip-audit --desc`
+- **Configured local checks**: `uv run prek run --all-files` includes Gitleaks.
+- **CI security checks**: Separate workflows include CodeQL, Semgrep, Bandit,
+  pip-audit, Scorecards, and dependency review.
 
 ### Development
 
-- **Sync dependencies**: `uv sync`
+- **Sync dependencies**: `uv sync` (CI uses `uv sync --locked --group dev`)
 - **Update lock**: `uv lock --upgrade`
 - **Run example**: `uv run python examples/hello.py`
 
@@ -176,10 +211,14 @@ Be brief and to the point. Do not regurgitate information easily gleaned from co
 
 ### Build Issues
 
-1. **Dependencies**: Always `uv sync` first
-2. **Pre-commit fails**: Run `uv run prek run --all-files` to see failures
-3. **Type errors**: Use `uv run mypy` directly, check `pyproject.toml` config
-4. **Coverage failures**: Add tests for uncovered branches
+1. **Dependencies/native extension**: Run `uv sync` first. The public API requires
+   the compiled `shamir._native` extension. If an existing editable install is
+   missing it, run `uv sync --reinstall-package horcrux` to rebuild the package.
+2. **Hook failures**: Run `uv run prek run --all-files` to see failures.
+3. **Type errors**: Run `uv run ty check` and review the `ty` settings in
+   `pyproject.toml`.
+4. **Coverage failures**: Add tests for uncovered branches. CI uploads coverage but
+   no 100% coverage threshold is configured.
 
 ### When Tests Fail
 
@@ -189,25 +228,30 @@ Be brief and to the point. Do not regurgitate information easily gleaned from co
 
 ### When Pre-commit Fails
 
-1. **Ruff formatting**: `uv run ruff format` then re-stage
-2. **Ruff linting**: `uv run ruff check --fix`
-3. **Mypy errors**: Add type hints or fix mismatches
-4. **Gitleaks**: Remove secrets, never commit credentials
+1. **Ruff formatting**: `uv run ruff format shamir scripts` then review the diff.
+2. **Ruff linting**: `uv run ruff check shamir scripts` and fix reported issues.
+3. **`ty` errors**: Add or correct type annotations and check `pyproject.toml`.
+4. **Gitleaks**: Remove secrets; never commit credentials.
 
 ## Dependency Management
 
-- **Philosophy**: Zero runtime dependencies (current state)
+- **Python dependencies**: No Python runtime dependencies are declared; the
+  package still requires its compiled Rust extension.
 - **Justify additions**: Strong rationale required, evaluate 2-3 alternatives
 - **Security first**: All dependencies reviewed for CVEs, Scorecard rating
 - **See CONTRIBUTING.md for detailed dependency and versioning guidelines**
 
 ## CI/CD
 
-- Tests run on Python 3.11, 3.12, 3.13, 3.14, 3.15 via GitHub Actions
-- Coverage uploaded to codecov (100% required)
-- Ruff format/lint checks must pass (blocking)
-- Security scanning via CodeQL, Semgrep, Bandit, pip-audit, Scorecards
-- Uses Hatch for build backend, `uv` for dependency management
+- Python jobs run on Python 3.11–3.15, install with
+  `uv sync --locked --group dev`,
+  run Ruff, and test with `-m "not slow and not benchmark and not timing"`.
+- A separate Rust job runs formatting, Clippy, and `cargo test` with stable Rust;
+  `rust/Cargo.toml` declares Rust 1.85 as the minimum version.
+- A separate Prek job runs configured hooks on all files. Coverage is uploaded;
+  no 100% coverage threshold is configured.
+- The package uses Maturin to build the PyO3 extension.
+- Security scanning runs in separate workflows; see the security workflow files.
 
 ## Code Review
 
@@ -215,7 +259,7 @@ Be brief and to the point. Do not regurgitate information easily gleaned from co
 
 - Does this advance the codebase in the intended direction?
 - API design and naming clarity
-- Security implications (timing side channels, secret leakage)
+- Security implications (timing limitations, share integrity, secret leakage)
 - Specific, actionable feedback (not generic "add more tests")
 
 **See CONTRIBUTING.md for detailed code review guidelines, examples, and checklist**
