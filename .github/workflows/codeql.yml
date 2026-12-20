@@ -55,7 +55,7 @@ jobs:
 
       - name: Install Rust toolchain
         if: matrix.language == 'rust'
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: step-security/dtolnay-rust-toolchain@b359fd585504ce357228f3cd44e1f2b184083459 # v1.0.1
         with:
           toolchain: stable
 

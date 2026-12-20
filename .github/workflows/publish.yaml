@@ -48,7 +48,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv and Python 3.11
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: step-security/setup-uv@b49aac5576b90039e3e427495dda1a21aba6aaec # v10.3.3
         with:
           python-version: "3.11"
           enable-cache: true
@@ -60,7 +60,7 @@ jobs:
         run: uv run --no-sync python scripts/set_release_version.py "$RELEASE_TAG"
 
       - name: Build wheel
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        uses: step-security/maturin-action@7d28a787aab867b13971ab5a7d595fab600f4b86 # v1.51.0
         with:
           command: build
           target: ${{ matrix.target }}
@@ -92,7 +92,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv and Python 3.11
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: step-security/setup-uv@b49aac5576b90039e3e427495dda1a21aba6aaec # v10.3.3
         with:
           python-version: "3.11"
           enable-cache: true
@@ -103,7 +103,7 @@ jobs:
         run: uv run --no-sync python scripts/set_release_version.py "$RELEASE_TAG"
 
       - name: Build source distribution
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        uses: step-security/maturin-action@7d28a787aab867b13971ab5a7d595fab600f4b86 # v1.51.0
         with:
           command: sdist
           maturin-version: v1.16.0
@@ -148,4 +148,4 @@ jobs:
           merge-multiple: true
 
       - name: Publish distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        uses: step-security/gh-action-pypi-publish@cd7a8f975116589c5bbb973e003697e2e8127269 # v1.14.3
