@@ -31,7 +31,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install uv and Python ${{ matrix.python-version }}
-        uses: step-security/setup-uv@b49aac5576b90039e3e427495dda1a21aba6aaec # v10.3.3
+        uses: step-security/setup-uv@735921155ca729504d763da083547973a90626fa # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
